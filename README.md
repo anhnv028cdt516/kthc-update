@@ -2,30 +2,37 @@
 
 Repository: `anhnv028cdt516/kthc-update`
 
-## Nội dung
-- `site/`: Trang tải bộ cài và gói cập nhật từ GitHub Releases.
-- `Updater/`: Windows Update Agent .NET 8 WinForms.
-- `update.json`: Manifest của gói cập nhật tự động; không phải bộ cài lần đầu.
+## Thành phần
+- `site/`: Trang web tải bộ cài và gói cập nhật từ GitHub Releases.
+- `update.json`: Manifest riêng cho gói cập nhật KTHC; không phải bộ cài lần đầu.
+- `Updater/`: Mã nguồn Windows Update Agent .NET 8 (cần được đưa từ thư mục Updater trong gói mã nguồn tích hợp lên nhánh main).
 
-## Đưa bộ cài KTHC lên GitHub
+## Phát hành bộ cài KTHC
+Tạo Release riêng cho từng phiên bản:
+- Tag `installer-v24.2`, đính kèm bộ cài 24.2.
+- Tag `installer-v24.1`, đính kèm bộ cài 24.1.
 
-1. Chuẩn bị file cài đặt chính thức, đã kiểm thử. Nên đặt tên có phiên bản và kiến trúc, ví dụ:
-   - `KTHC_Setup_24.2_x64.exe`
-   - `KTHC_Setup_24.2_x86.exe`
-   - Hoặc gói ZIP bộ cài nếu quy trình cài đặt yêu cầu.
-2. Vào tab **Releases** của repository: https://github.com/anhnv028cdt516/kthc-update/releases
-3. Chọn **Draft a new release**.
-4. Tạo tag phiên bản, ví dụ `installer-v24.2` (tag riêng với `v24.2` dùng cho gói cập nhật).
-5. Đặt tiêu đề `Bộ cài KTHC 24.2`, ghi rõ yêu cầu Windows, kiến trúc 32/64-bit và hướng dẫn cài đặt.
-6. Trong **Attach binaries**, kéo thả các file bộ cài x86/x64 đã kiểm thử.
-7. Chọn **Publish release**.
-8. Quay lại trang GitHub Pages của dự án, mục **Bộ cài đặt KTHC** sẽ tự đọc Release assets và hiện nút tải. Chỉ các tệp đặt tên/nhãn rõ là bộ cài mới được hiển thị trong mục này.
+SHA-256 ứng dụng Windows kiểm tra:
+- 24.2: `acd9d7f6f48e3da61fab19b0805bde602d23f9749e9a8a83e8b492ed8b7300aa`
+- 24.1: `2f22669fe72913f6dfcbf9953c4252b9292cd6ae5d65a49d09f0f368438cd3b0`
 
-## Gói cập nhật tự động
-Giữ Release/tag `v24.2` và `update.json` riêng cho gói cập nhật tự động. Không đặt file bộ cài lần đầu vào `update.json` nếu chưa thay đổi cơ chế cập nhật của ứng dụng.
+Tệp chỉ được giữ lại khi hash thực tế khớp. Các mã SHA-256 không thay thế cho đường dẫn/tệp tải lên.
 
-## Kiểm tra trước khi phát hành
-- Kiểm tra gói trên máy ảo Windows x64 và x86 phù hợp.
-- Kiểm tra chữ ký số và SHA-256, ghi hash vào ghi chú phát hành.
-- Kiểm tra đường dẫn cài đặt, quyền ghi, dữ liệu kế toán và khả năng gỡ/cài lại.
-- Không phát hành tệp cài đặt khi chưa xác minh nguồn và nội dung.
+## Tự phát hành KTHC UPDATE
+Sau khi thư mục `Updater/` từ gói mã nguồn mới đã được đưa lên repository:
+1. Tạo Release với tag dạng `agent-v24.3` (số phiên bản cao hơn bản đang cài).
+2. Workflow `.github/workflows/agent-release.yml` tự biên dịch EXE Windows x64, self-contained, single-file.
+3. Workflow đính kèm `KTHCUpdateAgent.exe` vào Release.
+4. Ứng dụng kiểm tra digest SHA-256 của GitHub trước khi thay thế chính nó.
+
+## Công cụ tạo nhiều đơn vị
+Trong ứng dụng Windows: chọn tệp `.key` ở `C:\Caditsys\ten`, chọn cơ sở dữ liệu `.mdb`, xác nhận đường dẫn `KTHC.exe` hoặc `KTHCnet.exe`; tạo BAT và shortcut Desktop với `logo.ico` nếu có.
+
+## Smart App Control
+Ứng dụng chỉ đọc trạng thái và mở Windows Security. Không tự tắt hoặc vượt qua Smart App Control. Nên ký số Authenticode cho EXE khi triển khai rộng.
+
+## Build thủ công
+Trong thư mục `Updater`:
+```powershell
+dotnet publish .\KthcUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+```
