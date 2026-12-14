@@ -1,0 +1,34 @@
+name: Build KTHC UPDATE release
+on:
+  push:
+    tags:
+      - 'agent-v*'
+permissions:
+  contents: write
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Derive version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^agent-v',''
+          if ($version -notmatch '^\d+\.\d+(\.\d+)?$') { throw "Invalid version tag: $version" }
+          if (($version.Split('.')).Count -eq 2) { $version += '.0' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Publish single-file x64
+        run: dotnet publish .\Updater\KthcUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ steps.version.outputs.version }} -o .\publish
+      - name: Create or update GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: KTHC UPDATE ${{ github.ref_name }}
+          files: .\publish\KTHCUpdateAgent.exe
+          generate_release_notes: true
