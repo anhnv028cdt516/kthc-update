@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Net.Http.Json;
 using System.Net;
@@ -59,6 +59,8 @@ public sealed class MainForm : Form
     private readonly Label percentValue = new();
     private readonly Label versionValue = new();
     private readonly CircularProgressControl progress = new();
+    private readonly CircularProgressControl selfUpdateProgress = new();
+    private readonly Label selfUpdateProgressLabel = new();
     private readonly Button updateButton = new();
     private readonly Button selfUpdateButton = new();
     private bool busy;
@@ -236,6 +238,20 @@ public sealed class MainForm : Form
         versionValue.AutoSize = true;
         progressCard.Controls.AddRange([progressTitle, statusValue, detailValue, progress, versionValue]);
 
+        // Vòng tròn tiến trình riêng cho cập nhật chính ứng dụng KTHC UPDATE.
+        selfUpdateProgress.Location = new Point(620, 108);
+        selfUpdateProgress.Size = new Size(82, 82);
+        selfUpdateProgress.Value = 0;
+        selfUpdateProgress.AccessibleName = "Tiến trình cập nhật ứng dụng";
+        selfUpdateProgressLabel.Text = "CẬP NHẬT ỨNG DỤNG";
+        selfUpdateProgressLabel.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        selfUpdateProgressLabel.ForeColor = Color.FromArgb(28, 73, 130);
+        selfUpdateProgressLabel.TextAlign = ContentAlignment.MiddleCenter;
+        selfUpdateProgressLabel.Location = new Point(560, 194);
+        selfUpdateProgressLabel.Size = new Size(170, 34);
+        selfUpdateProgressLabel.AutoEllipsis = true;
+        progressCard.Controls.AddRange([selfUpdateProgress, selfUpdateProgressLabel]);
+
         updateButton.Text = "CẬP NHẬT NGAY";
         StyleButton(updateButton, true);
         updateButton.Location = new Point(28, 266);
@@ -282,7 +298,13 @@ public sealed class MainForm : Form
             selfUpdateButton.Location = new Point(selfX, U(266));
             updateButton.Size = selfUpdateButton.Size = new Size(buttonWidth, buttonHeight);
 
-            int textWidth = Math.Max(U(180), w - statusValue.Left - U(28));
+            int ringLeft = Math.Max(U(540), w - U(116));
+            selfUpdateProgress.Location = new Point(ringLeft, U(108));
+            selfUpdateProgress.Size = new Size(U(82), U(82));
+            selfUpdateProgressLabel.Location = new Point(Math.Max(U(520), w - U(180)), U(194));
+            selfUpdateProgressLabel.Size = new Size(U(166), U(34));
+
+            int textWidth = Math.Max(U(180), ringLeft - statusValue.Left - U(24));
             statusValue.Width = textWidth;
             detailValue.Width = textWidth;
             versionValue.MaximumSize = new Size(textWidth, 0);
@@ -964,28 +986,74 @@ public sealed class MainForm : Form
 
     private async Task CheckAndUpdateAgentAsync()
     {
+        string? tempExe = null;
         try
         {
             selfUpdateButton.Enabled = false;
+            selfUpdateProgress.Value = 0;
+            selfUpdateProgressLabel.Text = "ĐANG KIỂM TRA";
             using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/anhnv028cdt516/kthc-update/releases?per_page=50");
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var response = await http.SendAsync(req); response.EnsureSuccessStatusCode();
+            using var response = await http.SendAsync(req);
+            response.EnsureSuccessStatusCode();
             var releases = await response.Content.ReadFromJsonAsync<List<GitHubRelease>>() ?? [];
             var release = releases.Where(r => r.TagName.StartsWith("agent-v", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(r => ParseAgentVersion(r.TagName)).FirstOrDefault();
-            if (release is null) throw new Exception("Chưa có GitHub Release dành riêng cho KTHC UPDATE. Hãy phát hành tag agent-v24.3 và đính kèm KTHCUpdateAgent.exe.");
+            if (release is null)
+                throw new Exception("Chưa có GitHub Release dành riêng cho KTHC UPDATE. Hãy phát hành tag agent-v24.3 với đủ hai tệp KTHCUpdateAgent-win-x86.exe và KTHCUpdateAgent-win-x64.exe.");
+
             var latest = ParseAgentVersion(release.TagName);
-            var current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0,0);
-            if (latest <= current) { MessageBox.Show($"KTHC UPDATE đang ở phiên bản mới nhất ({current}).", "Kiểm tra phiên bản", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
-            var asset = release.Assets.FirstOrDefault(a => a.Name.Equals("KTHCUpdateAgent.exe", StringComparison.OrdinalIgnoreCase) && a.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase));
-            if (asset is null) throw new Exception("Release mới chưa có KTHCUpdateAgent.exe kèm SHA-256 do GitHub cung cấp.");
-            string tempExe = Path.Combine(Path.GetTempPath(), "KTHCUpdateAgent_" + Guid.NewGuid().ToString("N") + ".exe");
-            await DownloadPackageFastAsync(asset.BrowserDownloadUrl, tempExe, (_, _) => { });
+            var current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0);
+            if (latest <= current)
+            {
+                selfUpdateProgress.Value = 0;
+                selfUpdateProgressLabel.Text = "ĐÃ MỚI NHẤT";
+                MessageBox.Show($"KTHC UPDATE đang ở phiên bản mới nhất ({current}).", "Kiểm tra phiên bản", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            // Chọn đúng EXE theo kiến trúc hệ điều hành, không phụ thuộc tiến trình đang chạy x86 hay x64.
+            string assetName = Environment.Is64BitOperatingSystem
+                ? "KTHCUpdateAgent-win-x64.exe"
+                : "KTHCUpdateAgent-win-x86.exe";
+            var asset = release.Assets.FirstOrDefault(a =>
+                a.Name.Equals(assetName, StringComparison.OrdinalIgnoreCase) &&
+                a.Digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase));
+            if (asset is null)
+                throw new Exception($"Release {release.TagName} chưa có tệp {assetName} hoặc thiếu SHA-256 do GitHub cung cấp.");
+
+            selfUpdateProgressLabel.Text = Environment.Is64BitOperatingSystem ? "ĐANG TẢI BẢN 64-BIT" : "ĐANG TẢI BẢN 32-BIT";
+            tempExe = Path.Combine(Path.GetTempPath(), "KTHCUpdateAgent_" + Guid.NewGuid().ToString("N") + ".exe");
+            await DownloadPackageFastAsync(asset.BrowserDownloadUrl, tempExe, (received, total) =>
+            {
+                int pct = total > 0 ? (int)Math.Clamp(received * 100.0 / total, 0, 99) : 0;
+                void UpdateProgress()
+                {
+                    if (IsDisposed || selfUpdateProgress.IsDisposed) return;
+                    selfUpdateProgress.Value = pct;
+                    selfUpdateProgressLabel.Text = total > 0
+                        ? $"ĐANG TẢI {pct}%"
+                        : "ĐANG TẢI ỨNG DỤNG";
+                }
+                try
+                {
+                    if (IsHandleCreated && InvokeRequired) BeginInvoke((Action)UpdateProgress);
+                    else UpdateProgress();
+                }
+                catch (InvalidOperationException) { }
+            });
+
+            selfUpdateProgress.Value = 96;
+            selfUpdateProgressLabel.Text = "ĐANG XÁC MINH";
             using (var fs = File.OpenRead(tempExe))
             {
                 string actual = "sha256:" + Convert.ToHexString(await SHA256.HashDataAsync(fs)).ToLowerInvariant();
-                if (!actual.Equals(asset.Digest, StringComparison.OrdinalIgnoreCase)) { File.Delete(tempExe); throw new Exception("SHA-256 của bản KTHC UPDATE mới không khớp."); }
+                if (!actual.Equals(asset.Digest, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("SHA-256 của bản KTHC UPDATE mới không khớp. Đã hủy cập nhật để bảo vệ máy tính.");
             }
+
+            selfUpdateProgress.Value = 100;
+            selfUpdateProgressLabel.Text = "ĐÃ XÁC MINH - ĐANG KHỞI ĐỘNG";
             string currentExe = Environment.ProcessPath ?? throw new Exception("Không xác định được đường dẫn EXE hiện tại.");
             string script = Path.Combine(Path.GetTempPath(), "KTHCUpdateSelf_" + Guid.NewGuid().ToString("N") + ".ps1");
             string ps = "$ErrorActionPreference='Stop'\r\n" +
@@ -997,7 +1065,16 @@ public sealed class MainForm : Form
             Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\"") { UseShellExecute = false, CreateNoWindow = true });
             Application.Exit();
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Tự cập nhật KTHC UPDATE", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        catch (Exception ex)
+        {
+            selfUpdateProgressLabel.Text = "CẬP NHẬT THẤT BẠI";
+            selfUpdateProgress.Value = 0;
+            if (!string.IsNullOrWhiteSpace(tempExe))
+            {
+                try { if (File.Exists(tempExe)) File.Delete(tempExe); } catch { }
+            }
+            MessageBox.Show(ex.Message, "Tự cập nhật KTHC UPDATE", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
         finally { selfUpdateButton.Enabled = true; }
     }
 
