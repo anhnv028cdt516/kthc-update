@@ -5,22 +5,9 @@
 <title>KTHC UPDATE</title><link rel="stylesheet" href="style.css">
 </head>
 <body><main class="wrap">
-<header><div class="mark">◆</div><div><h1>KTHC UPDATE</h1><p>Cổng thông tin cập nhật và bộ cài Phần mềm KTHC</p></div><span id="state" class="pill">Đang kết nối GitHub…</span></header>
-<nav class="tabs" aria-label="Danh mục"><a class="tab active" href="#installer">Bộ cài đặt KTHC</a><a class="tab" href="#updates">Gói cập nhật</a><a class="tab" href="#guide">Hướng dẫn</a></nav>
-<section class="panel" id="installer">
-<div class="row"><div><small>BỘ CÀI ĐẶT PHẦN MỀM</small><h2 id="installerVersion">Đang tải danh sách…</h2></div><a id="installerReleaseLink" target="_blank" rel="noopener">Xem Release ↗</a></div>
-<p id="installerNotes">Chọn phiên bản bộ cài phù hợp với máy tính.</p>
-<div id="installerAssets" class="asset-list">Đang kiểm tra GitHub Releases…</div>
-<p class="notice">Lưu ý: Gói bộ cài lần đầu và gói cập nhật tự động là hai loại tệp khác nhau. Chỉ tải gói có nhãn “Bộ cài đặt”.</p>
-</section>
-<section class="panel" id="updates"><h3>Gói cập nhật tự động</h3><div class="row"><div><small>PHIÊN BẢN CẬP NHẬT</small><h2 id="version">Đang tải…</h2></div><a id="releaseLink" target="_blank" rel="noopener">Xem bản phát hành ↗</a></div><p id="notes">Đang lấy thông tin phát hành từ GitHub.</p><div class="actions"><a class="btn primary" id="download" href="#">Tải gói cập nhật</a></div><div id="releases">Đang tải danh sách phiên bản…</div></section>
-<section class="panel" id="guide"><h3>Hướng dẫn tải và cài đặt</h3><ol>
-<li>Mở mục <b>Bộ cài đặt KTHC</b> và chọn phiên bản mới nhất.</li>
-<li>Chọn tệp đúng kiến trúc Windows (x64/64-bit hoặc x86/32-bit) nếu Release có cung cấp riêng hai gói.</li>
-<li>Tải trực tiếp tệp EXE về máy và chạy bộ cài theo hướng dẫn.</li>
-<li>Nếu là ZIP: giải nén vào thư mục được hướng dẫn trong Release, sau đó chạy tệp cài đặt/chương trình theo hướng dẫn đi kèm.</li>
-<li>Nếu Windows hiển thị cảnh báo bảo mật, chỉ tiếp tục khi bạn xác nhận nguồn phát hành và chữ ký/hash của tệp.</li>
-</ol><p class="notice">Các nút tải mở trực tiếp tệp bộ cài tương ứng trên GitHub Releases. Bộ cài lần đầu luôn được tách riêng với gói cập nhật tự động.</p>
-</section>
+<header><div class="mark">◆</div><div><h1>KTHC UPDATE</h1><p>Cổng thông tin cập nhật Phần mềm KTHC</p></div><span id="state" class="pill">Đang kết nối GitHub…</span></header>
+<section class="panel"><div class="row"><div><small>PHIÊN BẢN MỚI NHẤT</small><h2 id="version">Đang tải…</h2></div><a id="releaseLink" target="_blank" rel="noopener">Xem bản phát hành ↗</a></div><p id="notes">Đang lấy thông tin phát hành từ GitHub Releases.</p><div class="actions"><a class="btn primary" id="download" href="#">Tải gói cập nhật</a><a class="btn" href="https://github.com/anhnv028cdt516/kthc-update" target="_blank" rel="noopener">Mã nguồn GitHub</a></div></section>
+<section class="panel"><h3>Hướng dẫn cập nhật trực tiếp</h3><ol><li>Tải và cài Windows Update Agent một lần trên máy tính.</li><li>Đóng phần mềm KTHC trước khi cập nhật.</li><li>Mở KTHC Update Agent bằng quyền quản trị và chọn cập nhật.</li><li>Agent xác minh SHA-256, sao lưu tệp cũ, thay thế các tệp được cho phép rồi mở lại KTHC.</li></ol><p class="notice">Trang web không thể tự ghi vào thư mục Program Files. Việc thay thế tệp được thực hiện bởi ứng dụng Windows cục bộ sau khi người dùng cấp quyền.</p></section>
+<section class="panel"><h3>Các phiên bản</h3><div id="releases">Đang tải danh sách…</div></section>
 <footer>© KTHC UPDATE · Phân phối qua GitHub Releases</footer>
 </main><script src="app.js"></script></body></html>
