@@ -43,4 +43,4 @@ Name: "{autoprograms}\KTHC UPDATE"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\KTHC UPDATE"; Filename: "{app}\{#MyAppExeName}"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Mở KTHC UPDATE"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Mở KTHC UPDATE"; Flags: postinstall nowait skipifsilent runasoriginaluser
