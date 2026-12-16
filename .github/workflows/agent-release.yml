@@ -1,34 +1,124 @@
+
 name: Build KTHC UPDATE release
+
 on:
   push:
+    branches:
+      - main
+      - upload-v15
     tags:
       - 'agent-v*'
+  workflow_dispatch:
+
 permissions:
-  contents: write
+  contents: read
+
 jobs:
-  build-windows:
+  build:
     runs-on: windows-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
-      - name: Setup .NET
+
+      - name: Install .NET 8 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Derive version from tag
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+
+      - name: Get version
         id: version
         shell: pwsh
         run: |
-          $version = $env:GITHUB_REF_NAME -replace '^agent-v',''
-          if ($version -notmatch '^\d+\.\d+(\.\d+)?$') { throw "Invalid version tag: $version" }
-          if (($version.Split('.')).Count -eq 2) { $version += '.0' }
-          "version=$version" >> $env:GITHUB_OUTPUT
-      - name: Publish single-file x64
-        run: dotnet publish .\Updater\KthcUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ steps.version.outputs.version }} -o .\publish
-      - name: Create or update GitHub Release asset
-        uses: softprops/action-gh-release@v2
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $version = $env:GITHUB_REF_NAME -replace '^agent-v',''
+          } else {
+            $version = '24.2.0'
+          }
+
+          if ($version -notmatch '^\d+\.\d+(\.\d+)?$') {
+            throw "Invalid version: $version"
+          }
+
+          if (($version.Split('.')).Count -eq 2) {
+            $version += '.0'
+          }
+
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Publish Windows x64
+        shell: pwsh
+        run: |
+          dotnet publish .\Updater\KthcUpdater.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:PublishTrimmed=false `
+            -p:Version=${{ steps.version.outputs.value }} `
+            -o .\publish\win-x64
+
+          if ($LASTEXITCODE -ne 0) { throw "Build x64 failed" }
+
+      - name: Publish Windows x86
+        shell: pwsh
+        run: |
+          dotnet publish .\Updater\KthcUpdater.csproj `
+            -c Release -r win-x86 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:PublishTrimmed=false `
+            -p:Version=${{ steps.version.outputs.value }} `
+            -o .\publish\win-x86
+
+          if ($LASTEXITCODE -ne 0) { throw "Build x86 failed" }
+
+      - name: Build installer EXE
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .\installer | Out-Null
+
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+            "/DMyAppVersion=${{ steps.version.outputs.value }}" `
+            .\Installer\KTHC_UPDATE.iss
+
+          if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
+
+          if (!(Test-Path ".\installer\KTHC_UPDATE_Setup.exe")) {
+            throw "Installer EXE not found"
+          }
+
+      - name: Create SHA256 checksums
+        shell: pwsh
+        run: |
+          $files = @(
+            ".\publish\win-x64\KTHCUpdateAgent.exe",
+            ".\publish\win-x86\KTHCUpdateAgent.exe",
+            ".\installer\KTHC_UPDATE_Setup.exe"
+          )
+
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+            "$hash  $(Split-Path $file -Leaf)"
+          }
+
+          $lines | Set-Content .\installer\SHA256SUMS.txt -Encoding ascii
+
+      - name: Upload build results
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ github.ref_name }}
-          name: KTHC UPDATE ${{ github.ref_name }}
-          files: .\publish\KTHCUpdateAgent.exe
-          generate_release_notes: true
+          name: KTHC-UPDATE-Windows-${{ steps.version.outputs.value }}
+          path: |
+            publish/win-x64/KTHCUpdateAgent.exe
+            publish/win-x86/KTHCUpdateAgent.exe
+            installer/KTHC_UPDATE_Setup.exe
+            installer/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
