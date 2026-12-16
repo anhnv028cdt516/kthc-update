@@ -3,39 +3,34 @@ name: Build KTHC UPDATE for Windows x86 and x64
 
 on:
   push:
+    branches:
+      - main
+      - upload-v15
     tags:
       - 'agent-v*'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-release:
-    name: Build Windows x86 and x64
+  build:
     runs-on: windows-latest
 
     steps:
-      # 1. Lay ma nguon
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # 2. Cai .NET 8 SDK
       - name: Install .NET 8 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
 
-      # 3. Cai Inno Setup
       - name: Install Inno Setup 6
         shell: pwsh
         run: |
           choco install innosetup --yes --no-progress
-          if ($LASTEXITCODE -ne 0) {
-            throw "Install Inno Setup failed"
-          }
 
-      # 4. Xac dinh phien ban
       - name: Get version
         id: version
         shell: pwsh
@@ -56,19 +51,7 @@ jobs:
 
           "value=$version" >> $env:GITHUB_OUTPUT
 
-      # 5. Don dep thu muc build cu
-      - name: Clean build folders
-        shell: pwsh
-        run: |
-          Remove-Item .\publish -Recurse -Force -ErrorAction SilentlyContinue
-          Remove-Item .\installer -Recurse -Force -ErrorAction SilentlyContinue
-
-          New-Item -ItemType Directory -Force .\publish\win-x64 | Out-Null
-          New-Item -ItemType Directory -Force .\publish\win-x86 | Out-Null
-          New-Item -ItemType Directory -Force .\installer | Out-Null
-
-      # 6. Build ung dung x64
-      - name: Publish self-contained single-file x64
+      - name: Publish Windows x64
         shell: pwsh
         run: |
           dotnet publish .\Updater\KthcUpdater.csproj `
@@ -79,20 +62,14 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true `
             -p:PublishTrimmed=false `
-            -p:DebugType=embedded `
             -p:Version=${{ steps.version.outputs.value }} `
             -o .\publish\win-x64
 
           if ($LASTEXITCODE -ne 0) {
-            throw "x64 publish failed"
+            throw "Build Windows x64 failed"
           }
 
-          if (!(Test-Path .\publish\win-x64\KTHCUpdateAgent.exe)) {
-            throw "x64 EXE not found"
-          }
-
-      # 7. Build ung dung x86
-      - name: Publish self-contained single-file x86
+      - name: Publish Windows x86
         shell: pwsh
         run: |
           dotnet publish .\Updater\KthcUpdater.csproj `
@@ -103,57 +80,61 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true `
             -p:PublishTrimmed=false `
-            -p:DebugType=embedded `
             -p:Version=${{ steps.version.outputs.value }} `
             -o .\publish\win-x86
 
           if ($LASTEXITCODE -ne 0) {
-            throw "x86 publish failed"
+            throw "Build Windows x86 failed"
           }
 
-          if (!(Test-Path .\publish\win-x86\KTHCUpdateAgent.exe)) {
-            throw "x86 EXE not found"
-          }
-
-      # 8. Tao bo cai EXE
-      - name: Build universal setup EXE
+      - name: Verify published EXE files
         shell: pwsh
         run: |
+          $files = @(
+            ".\publish\win-x64\KTHCUpdateAgent.exe",
+            ".\publish\win-x86\KTHCUpdateAgent.exe"
+          )
+
+          foreach ($file in $files) {
+            if (!(Test-Path $file)) {
+              throw "Missing output file: $file"
+            }
+          }
+
+      - name: Build installer EXE
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .\installer | Out-Null
+
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
             "/DMyAppVersion=${{ steps.version.outputs.value }}" `
             .\Installer\KTHC_UPDATE.iss
 
           if ($LASTEXITCODE -ne 0) {
-            throw "Inno Setup compilation failed"
+            throw "Build installer failed"
           }
 
-          if (!(Test-Path .\installer\KTHC_UPDATE_Setup.exe)) {
-            throw "Setup EXE not found"
+          if (!(Test-Path ".\installer\KTHC_UPDATE_Setup.exe")) {
+            throw "Installer EXE was not created"
           }
 
-      # 9. Tao ma kiem tra SHA256
       - name: Create SHA256 checksums
         shell: pwsh
         run: |
           $files = @(
-            '.\publish\win-x64\KTHCUpdateAgent.exe',
-            '.\publish\win-x86\KTHCUpdateAgent.exe',
-            '.\installer\KTHC_UPDATE_Setup.exe'
+            ".\publish\win-x64\KTHCUpdateAgent.exe",
+            ".\publish\win-x86\KTHCUpdateAgent.exe",
+            ".\installer\KTHC_UPDATE_Setup.exe"
           )
 
           $lines = foreach ($file in $files) {
-            if (!(Test-Path $file)) {
-              throw "Missing file: $file"
-            }
-
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
             "$hash  $(Split-Path $file -Leaf)"
           }
 
           $lines | Set-Content .\installer\SHA256SUMS.txt -Encoding ascii
 
-      # 10. Luu san pham build de tai ve kiem tra
-      - name: Upload build outputs for review
+      - name: Upload build results
         uses: actions/upload-artifact@v4
         with:
           name: KTHC-UPDATE-Windows-${{ steps.version.outputs.value }}
@@ -164,18 +145,4 @@ jobs:
             installer/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
-
-      # 11. Phat hanh Release trong chinh repository nay
-      - name: Publish assets to KTHC UPDATE repository
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: KTHC UPDATE ${{ github.ref_name }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: |
-            publish/win-x64/KTHCUpdateAgent.exe
-            publish/win-x86/KTHCUpdateAgent.exe
-            installer/KTHC_UPDATE_Setup.exe
-            installer/SHA256SUMS.txt
+          retention-days: 30
