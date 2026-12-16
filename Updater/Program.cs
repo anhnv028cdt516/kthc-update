@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Net.Http.Json;
 using System.Net;
@@ -114,6 +114,7 @@ public sealed class MainForm : Form
     {
         bool scalingLayout = true;
         Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11";
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         StartPosition = FormStartPosition.CenterScreen;
         // Giữ nguyên kích thước hiển thị trên các màn hình DPI khác nhau.
         // Không để Windows tự phóng to giao diện khi máy tính đặt Scale 125%/150%/200%.
@@ -1761,6 +1762,7 @@ public sealed class MultiUnitForm : Form
     public MultiUnitForm()
     {
         Text = "KTHC UPDATE - Công cụ tạo nhiều đơn vị";
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         StartPosition = FormStartPosition.CenterParent;
         Size = new Size(1050, 820);
         MinimumSize = new Size(900, 680);
