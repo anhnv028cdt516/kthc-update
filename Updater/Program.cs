@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Net.Http.Json;
 using System.Net;
@@ -50,7 +50,7 @@ public sealed class MainForm : Form
             DefaultRequestVersion = HttpVersion.Version20,
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("KTHCUpdateAgent/24.2");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("KTHCUpdateAgent/Vs1.01");
         return client;
     }
     private string installPath = "";
@@ -64,6 +64,7 @@ public sealed class MainForm : Form
     private readonly Button updateButton = new();
     private readonly Button selfUpdateButton = new();
     private bool busy;
+    private bool installerAuthenticated;
     private readonly Dictionary<string, Label> downloadStatusLabels = new(StringComparer.OrdinalIgnoreCase);
 
     private static Image LoadHeaderBanner()
@@ -115,7 +116,8 @@ public sealed class MainForm : Form
     public MainForm()
     {
         bool scalingLayout = true;
-        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11";
+        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11 - Vs1.01";
+        FormClosed += (_, _) => installerAuthenticated = false;
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         StartPosition = FormStartPosition.CenterScreen;
         // Giữ nguyên kích thước hiển thị trên các màn hình DPI khác nhau.
@@ -520,6 +522,17 @@ public sealed class MainForm : Form
         }
         installerToggle.Click += (_, _) =>
         {
+            // Chỉ yêu cầu đăng nhập khi mở khu vực Bộ cài đặt và Công cụ.
+            // Trạng thái xác thực chỉ tồn tại trong bộ nhớ của phiên chạy hiện tại.
+            if (!installerExpanded && !installerAuthenticated)
+            {
+                using var login = new LoginDialog();
+                if (login.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                installerAuthenticated = true;
+            }
+
             installerExpanded = !installerExpanded;
             supportExpanded = false;
             ArrangeDropdownSections();
@@ -2302,6 +2315,109 @@ public sealed class MultiUnitForm : Form
     }
 }
 
+
+
+/// <summary>
+/// Hộp đăng nhập cục bộ cho khu vực Bộ cài đặt và Công cụ.
+/// Không ghi thông tin đăng nhập ra tệp, Registry hoặc bộ nhớ lưu trữ.
+/// </summary>
+internal sealed class LoginDialog : Form
+{
+    private readonly TextBox usernameBox = new();
+    private readonly TextBox passwordBox = new();
+
+    public LoginDialog()
+    {
+        Text = "Đăng nhập - KTHC UPDATE";
+        StartPosition = FormStartPosition.CenterParent;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        ShowInTaskbar = false;
+        ClientSize = new Size(390, 250);
+        BackColor = Color.FromArgb(244, 247, 251);
+        Font = new Font("Segoe UI", 10F);
+
+        var title = new Label
+        {
+            Text = "ĐĂNG NHẬP",
+            Font = new Font("Segoe UI", 17F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(19, 55, 98),
+            AutoSize = true,
+            Location = new Point(24, 18)
+        };
+        var userLabel = new Label
+        {
+            Text = "Tên đăng nhập",
+            AutoSize = true,
+            Location = new Point(26, 68)
+        };
+        usernameBox.Location = new Point(26, 91);
+        usernameBox.Size = new Size(338, 30);
+        usernameBox.MaxLength = 64;
+
+        var passLabel = new Label
+        {
+            Text = "Mật khẩu",
+            AutoSize = true,
+            Location = new Point(26, 130)
+        };
+        passwordBox.Location = new Point(26, 153);
+        passwordBox.Size = new Size(338, 30);
+        passwordBox.UseSystemPasswordChar = true;
+        passwordBox.MaxLength = 64;
+
+        var cancel = new Button
+        {
+            Text = "HỦY",
+            DialogResult = DialogResult.Cancel,
+            Location = new Point(174, 199),
+            Size = new Size(88, 34)
+        };
+        var login = new Button
+        {
+            Text = "ĐĂNG NHẬP",
+            Location = new Point(270, 199),
+            Size = new Size(94, 34),
+            BackColor = Color.FromArgb(13, 83, 151),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+        login.FlatAppearance.BorderSize = 0;
+        login.Click += (_, _) => ValidateCredentials();
+
+        Controls.AddRange([title, userLabel, usernameBox, passLabel, passwordBox, cancel, login]);
+        AcceptButton = login;
+        CancelButton = cancel;
+        Shown += (_, _) => usernameBox.Focus();
+    }
+
+    private void ValidateCredentials()
+    {
+        bool validUser = string.Equals(usernameBox.Text, "ak", StringComparison.Ordinal);
+        bool validPassword = string.Equals(passwordBox.Text, "ak1", StringComparison.Ordinal);
+
+        if (validUser && validPassword)
+        {
+            DialogResult = DialogResult.OK;
+            Close();
+            return;
+        }
+
+        MessageBox.Show(this, "Tên đăng nhập hoặc mật khẩu không đúng.",
+            "Không thể đăng nhập", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        passwordBox.Clear();
+        passwordBox.Focus();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        // Xóa nội dung ô nhập ngay khi hộp thoại đóng.
+        usernameBox.Clear();
+        passwordBox.Clear();
+        base.OnFormClosed(e);
+    }
+}
 
 public sealed class CircularProgressControl : Control
 {
