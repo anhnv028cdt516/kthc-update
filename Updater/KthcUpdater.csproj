@@ -1,8 +1,32 @@
 <Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
-    <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AssemblyName>KTHCUpdateAgent</AssemblyName><Version>1.01.0</Version><AssemblyVersion>$(Version)</AssemblyVersion><FileVersion>$(Version)</FileVersion><ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- Loại ứng dụng và nền tảng -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+
+    <!-- Cấu hình C# -->
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- Thông tin ứng dụng -->
+    <AssemblyName>KTHCUpdateAgent</AssemblyName>
+    <Version>1.01.0</Version>
+    <AssemblyVersion>$(Version)</AssemblyVersion>
+    <FileVersion>$(Version)</FileVersion>
+
+    <!-- Manifest yêu cầu quyền Administrator -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <!-- Biểu tượng ứng dụng -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
+
   <ItemGroup>
-    <EmbeddedResource Include="BannerHN11.png" LogicalName="KthcUpdater.BannerHN11.png" />
+    <EmbeddedResource Include="BannerHN11.png"
+                      LogicalName="KthcUpdater.BannerHN11.png" />
   </ItemGroup>
+
 </Project>
