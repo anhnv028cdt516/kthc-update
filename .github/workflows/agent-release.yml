@@ -1,7 +1,11 @@
+
 name: Build KTHC UPDATE for Windows x86 and x64
 
 on:
   push:
+    branches:
+      - main
+      - upload-v15
     tags:
       - 'agent-v*'
   workflow_dispatch:
@@ -12,6 +16,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -34,8 +39,15 @@ jobs:
           } else {
             $version = '1.01.0'
           }
-          if ($version -notmatch '^\d+\.\d+(\.\d+)?$') { throw "Invalid version: $version" }
-          if (($version.Split('.')).Count -eq 2) { $version += '.0' }
+
+          if ($version -notmatch '^\d+\.\d+(\.\d+)?$') {
+            throw "Invalid version: $version"
+          }
+
+          if (($version.Split('.')).Count -eq 2) {
+            $version += '.0'
+          }
+
           "value=$version" >> $env:GITHUB_OUTPUT
 
       - name: Publish self-contained single-file x64
@@ -45,6 +57,7 @@ jobs:
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=false `
             -p:Version=${{ steps.version.outputs.value }} -o .\publish\win-x64
+
           if ($LASTEXITCODE -ne 0) { throw "x64 publish failed" }
           if (!(Test-Path .\publish\win-x64\KTHCUpdateAgent.exe)) { throw "x64 EXE not found" }
 
@@ -55,6 +68,7 @@ jobs:
             -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=false `
             -p:Version=${{ steps.version.outputs.value }} -o .\publish\win-x86
+
           if ($LASTEXITCODE -ne 0) { throw "x86 publish failed" }
           if (!(Test-Path .\publish\win-x86\KTHCUpdateAgent.exe)) { throw "x86 EXE not found" }
 
@@ -68,9 +82,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force .\installer | Out-Null
+
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
             "/DMyAppVersion=${{ steps.version.outputs.value }}" `
             .\Installer\KTHC_UPDATE.iss
+
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
           if (!(Test-Path .\installer\KTHC_UPDATE_Setup.exe)) { throw "Setup EXE not found" }
 
@@ -82,10 +98,12 @@ jobs:
             '.\publish\win-x86\KTHCUpdateAgent-win-x86.exe',
             '.\installer\KTHC_UPDATE_Setup.exe'
           )
+
           $lines = foreach ($file in $files) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
             "$hash  $(Split-Path $file -Leaf)"
           }
+
           $lines | Set-Content .\installer\SHA256SUMS.txt -Encoding ascii
 
       - name: Upload build outputs for download and review
@@ -99,6 +117,7 @@ jobs:
             installer/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
+          retention-days: 30
 
       - name: Publish assets to this repository Release
         if: startsWith(github.ref, 'refs/tags/')
