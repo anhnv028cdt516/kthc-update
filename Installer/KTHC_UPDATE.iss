@@ -1,7 +1,6 @@
-
-#define MyAppName "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11"
+﻿#define MyAppName "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11"
 #ifndef MyAppVersion
-  #define MyAppVersion "24.2.0"
+  #define MyAppVersion "1.01.0"
 #endif
 #define MyAppPublisher "VĂN PHÒNG HÀ NỘI 11"
 #define MyAppExeName "KTHCUpdateAgent.exe"
@@ -18,21 +17,16 @@ OutputDir=..\installer
 OutputBaseFilename=KTHC_UPDATE_Setup
 SetupIconFile=..\Updater\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
-
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-
 PrivilegesRequired=admin
 ArchitecturesAllowed=x86 x64
 ArchitecturesInstallIn64BitMode=x64
 
-Uninstallable=yes
-CloseApplications=yes
-RestartApplications=no
-
-[Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+; Không khai báo Vietnamese.isl ở đây vì runner Inno Setup trên GitHub
+; trước đó báo thiếu tệp Languages\Vietnamese.isl và làm dừng quá trình build.
+; Để Inno Setup dùng ngôn ngữ mặc định, tránh lỗi biên dịch.
 
 [Files]
 Source: "..\publish\win-x64\KTHCUpdateAgent.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion; Check: Is64BitInstallMode
@@ -43,4 +37,6 @@ Name: "{autoprograms}\KTHC UPDATE"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\KTHC UPDATE"; Filename: "{app}\{#MyAppExeName}"
 
 [Run]
+; Chạy dưới tài khoản người dùng khởi chạy bộ cài.
+; app.manifest yêu cầu quyền Administrator nên Windows sẽ hiện UAC riêng cho ứng dụng.
 Filename: "{app}\{#MyAppExeName}"; Description: "Mở KTHC UPDATE"; Flags: postinstall nowait skipifsilent runasoriginaluser
