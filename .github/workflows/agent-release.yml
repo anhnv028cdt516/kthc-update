@@ -32,7 +32,7 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             $version = $env:GITHUB_REF_NAME -replace '^agent-v',''
           } else {
-            $version = '24.2.0'
+            $version = '1.01.0'
           }
           if ($version -notmatch '^\d+\.\d+(\.\d+)?$') { throw "Invalid version: $version" }
           if (($version.Split('.')).Count -eq 2) { $version += '.0' }
