@@ -1,4 +1,4 @@
-﻿#define MyAppName "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11"
+#define MyAppName "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11"
 #ifndef MyAppVersion
   #define MyAppVersion "1.01.0"
 #endif
@@ -39,4 +39,6 @@ Name: "{autodesktop}\KTHC UPDATE"; Filename: "{app}\{#MyAppExeName}"
 [Run]
 ; Chạy dưới tài khoản người dùng khởi chạy bộ cài.
 ; app.manifest yêu cầu quyền Administrator nên Windows sẽ hiện UAC riêng cho ứng dụng.
-Filename: "{app}\{#MyAppExeName}"; Description: "Mở KTHC UPDATE"; Flags: postinstall nowait skipifsilent runasoriginaluser
+; Chạy ứng dụng bằng quyền của Setup đã được nâng quyền Administrator.
+; Không dùng runasoriginaluser vì EXE có manifest requireAdministrator (tránh lỗi 740).
+Filename: "{app}\{#MyAppExeName}"; Description: "Mở KTHC UPDATE"; Flags: postinstall nowait skipifsilent
