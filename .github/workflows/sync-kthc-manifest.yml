@@ -86,5 +86,5 @@ jobs:
             Write-Host "Manifest không thay đổi; không cần commit."
             exit 0
           }
-          git commit -m "chore(update): sync manifest for $tag"
+          git commit -m "chore(update): sync manifest after release publication"
           git push
