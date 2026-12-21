@@ -50,7 +50,7 @@ public sealed class MainForm : Form
             DefaultRequestVersion = HttpVersion.Version20,
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("KTHCUpdateAgent/Vs1.02.2");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("KTHCUpdateAgent/Vs1.02.3");
         return client;
     }
     private string installPath = "";
@@ -117,7 +117,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         bool scalingLayout = true;
-        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11 - Vs1.02.2";
+        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11 - Vs1.02.3";
         FormClosed += (_, _) => installerAuthenticated = false;
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         StartPosition = FormStartPosition.CenterScreen;
@@ -440,8 +440,8 @@ public sealed class MainForm : Form
         smartCard.Controls.AddRange([smartIcon, smartSeparator, sacTitle, sacStatus, sacPath, sacButton]);
         supportPanel.Controls.Add(smartCard);
 
-        // Quản lý lịch sử phát hành và khôi phục tối đa 5 phiên bản gần nhất.
-        var rollbackCard = MakeCard(8, 690, 724, 100);
+        // Lịch sử phiên bản: thẻ co giãn theo chiều rộng thực tế của cửa sổ.
+        var rollbackCard = MakeCard(8, 690, 724, 128);
         rollbackCard.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         var rollbackTitle = new Label
         {
@@ -454,24 +454,24 @@ public sealed class MainForm : Form
         };
         var rollbackDescription = new Label
         {
-            Text = "Xem 5 bản phát hành gần nhất và chọn phiên bản ổn định để quay lại.",
+            Text = "Xem toàn bộ phiên bản phát hành trên GitHub, chọn bản cần cập nhật hoặc khôi phục.",
             Font = new Font("Segoe UI", 9.5F),
             ForeColor = Color.FromArgb(70, 86, 105),
             Location = new Point(19, 47),
-            Size = new Size(440, 34),
+            Size = new Size(680, 34),
             AutoEllipsis = true
         };
         var rollbackButton = new Button
         {
-            Text = "↶  KHÔI PHỤC",
-            Location = new Point(520, 24),
-            Size = new Size(180, 52),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right
+            Text = "↶  XEM LỊCH SỬ VÀ CHỌN PHIÊN BẢN",
+            Location = new Point(18, 70),
+            Size = new Size(680, 44),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
-        StyleButton(rollbackButton, false);
+        StyleButton(rollbackButton, true);
         rollbackButton.Font = new Font("Segoe UI", 10, FontStyle.Bold);
-        rollbackButton.BackColor = Color.FromArgb(232, 242, 255);
-        rollbackButton.ForeColor = Color.FromArgb(19, 61, 105);
+        rollbackButton.BackColor = Color.FromArgb(13, 83, 151);
+        rollbackButton.ForeColor = Color.White;
         rollbackButton.Click += async (_, _) => await ShowRollbackDialogAsync();
         rollbackCard.Controls.AddRange([rollbackTitle, rollbackDescription, rollbackButton]);
         supportPanel.Controls.Add(rollbackCard);
@@ -512,7 +512,7 @@ public sealed class MainForm : Form
             installerPanel.Width = mainUpdatePanel.Width;
             installerPanel.Height = U(375);
             supportPanel.Width = mainUpdatePanel.Width;
-            supportPanel.Height = U(810);
+            supportPanel.Height = U(840);
 
             mainUpdatePanel.Visible = !anySectionOpen;
             backToUpdateButton.Visible = anySectionOpen;
@@ -551,7 +551,7 @@ public sealed class MainForm : Form
                 supportToggle.Location = new Point(sectionLeft, U(206));
                 supportPanel.Location = new Point(panelLeft, U(288));
                 supportPanel.Visible = true;
-                content.AutoScrollMinSize = new Size(0, supportPanel.Bottom + U(18));
+                content.AutoScrollMinSize = new Size(0, supportPanel.Bottom + U(24));
             }
 
             installerToggle.Text = (installerExpanded ? "▾" : "▸") + "  BỘ CÀI ĐẶT VÀ CÔNG CỤ";
@@ -612,6 +612,17 @@ public sealed class MainForm : Form
             supportToggle.Height = U(72);
             supportPanel.Location = new Point(left, supportPanel.Top);
             supportPanel.Width = cardWidth;
+            // Thẻ lịch sử phiên bản tự co theo cửa sổ, nút luôn nằm trọn trong thẻ và dễ nhìn.
+            int historyWidth = Math.Max(U(220), cardWidth - U(16));
+            rollbackCard.Location = new Point(U(8), U(690));
+            rollbackCard.Width = historyWidth;
+            rollbackCard.Height = U(128);
+            rollbackTitle.Location = new Point(U(18), U(12));
+            rollbackTitle.Size = new Size(Math.Max(U(180), historyWidth - U(36)), U(28));
+            rollbackDescription.Location = new Point(U(18), U(43));
+            rollbackDescription.Size = new Size(Math.Max(U(180), historyWidth - U(36)), U(30));
+            rollbackButton.Location = new Point(U(18), U(78));
+            rollbackButton.Size = new Size(Math.Max(U(180), historyWidth - U(36)), U(40));
             backToUpdateButton.Location = new Point(dropdownLeft, backToUpdateButton.Top);
             backToUpdateButton.Width = dropdownWidth;
             backToUpdateButton.Height = U(72);
