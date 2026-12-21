@@ -25,7 +25,7 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           $version = $env:RELEASE_VERSION.Trim()
-          if ($version -notmatch '^\\d+\\.\\d+(\\.\\d+)?$') {
+          if ($version -notmatch '^\d+\.\d+(\.\d+)?$') {
             throw "Phiên bản không hợp lệ: $version"
           }
 
