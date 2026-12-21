@@ -13,7 +13,7 @@ on:
       version:
         description: "Phiên bản KTHC UPDATE cần phát hành, ví dụ 1.02.0"
         required: true
-        default: "1.02.2"
+        default: "1.02.3"
         type: string
 
 permissions:
@@ -45,7 +45,7 @@ jobs:
           } elseif ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
             $version = '${{ inputs.version }}'.Trim()
           } else {
-            $version = '1.02.2'
+            $version = '1.02.3'
           }
 
           if ($version -notmatch '^\d+\.\d+(\.\d+)?$') {
