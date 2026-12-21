@@ -65,6 +65,7 @@ public sealed class MainForm : Form
     private readonly Button selfUpdateButton = new();
     private bool busy;
     private UpdateManifest? selectedRollbackManifest;
+    private Action? showUpdateScreen;
     private bool installerAuthenticated;
     private readonly Dictionary<string, Label> downloadStatusLabels = new(StringComparer.OrdinalIgnoreCase);
 
@@ -585,6 +586,16 @@ public sealed class MainForm : Form
             installerExpanded = false;
             supportExpanded = false;
             ArrangeDropdownSections();
+        };
+        // Cho phép các luồng cập nhật/khôi phục ở cấp Form đưa người dùng về màn hình tiến trình.
+        showUpdateScreen = () =>
+        {
+            installerExpanded = false;
+            supportExpanded = false;
+            ArrangeDropdownSections();
+            content.AutoScrollPosition = Point.Empty;
+            statusValue.Text = "Sẵn sàng cập nhật phần mềm KTHC";
+            detailValue.Text = "Đang chuẩn bị quy trình cập nhật / khôi phục phiên bản đã chọn.";
         };
         void ApplyCompactCenteredLayout()
         {
@@ -1693,6 +1704,8 @@ public sealed class MainForm : Form
                 return;
             }
 
+            // Tự động trở về trang tiến trình trước khi bắt đầu tải và thay thế tệp.
+            showUpdateScreen?.Invoke();
             await RunUpdate();
         }
         catch (Exception ex)
