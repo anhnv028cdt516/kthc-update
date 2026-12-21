@@ -1,0 +1,77 @@
+name: Sync KTHC update manifest from GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Phiên bản KTHC đã tải ZIP lên Release (ví dụ 24.2 hoặc 24.3)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  sync-manifest:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download exact release asset and calculate SHA-256
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          $version = $env:RELEASE_VERSION.Trim()
+          if ($version -notmatch '^\\d+\\.\\d+(\\.\\d+)?$') {
+            throw "Phiên bản không hợp lệ: $version"
+          }
+
+          $tag = "v$version"
+          $assetName = "PhanMemKTHC_$version.zip"
+          $downloadDir = Join-Path $PWD ".release-check"
+          New-Item -ItemType Directory -Force $downloadDir | Out-Null
+
+          gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern $assetName --dir $downloadDir
+          if ($LASTEXITCODE -ne 0) {
+            throw "Không tải được asset $assetName từ Release $tag."
+          }
+
+          $assetPath = Join-Path $downloadDir $assetName
+          if (!(Test-Path $assetPath)) { throw "Không tìm thấy asset sau khi tải: $assetName" }
+
+          $hash = (Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$assetName"
+
+          $manifest = [ordered]@{
+            version = $version
+            packageUrl = $url
+            sha256 = $hash
+          }
+          $json = $manifest | ConvertTo-Json -Depth 4
+          [System.IO.File]::WriteAllText(
+            (Join-Path $PWD "update.json"),
+            $json + [Environment]::NewLine,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+          "KTHC $version" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "Asset: $assetName" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "SHA-256: $hash" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "URL: $url" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - name: Commit updated manifest
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Manifest không thay đổi; không cần commit."
+            exit 0
+          }
+          git commit -m "chore(update): sync SHA-256 manifest for KTHC ${{ inputs.version }}"
+          git push
