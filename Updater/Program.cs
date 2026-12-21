@@ -1408,14 +1408,16 @@ public sealed class MainForm : Form
         b.Font = new Font("Segoe UI", 9, FontStyle.Bold); b.Cursor = Cursors.Hand;
     }
 
-    private void OpenKthc()
+    private Process OpenKthc()
     {
-        try { if (string.IsNullOrWhiteSpace(installPath)) installPath = DetectInstalledPath(); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "KTHC UPDATE", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+        if (string.IsNullOrWhiteSpace(installPath)) installPath = DetectInstalledPath();
         var exe = Path.Combine(installPath, "KTHCnet.exe");
-        if (!File.Exists(exe)) { MessageBox.Show("Không tìm thấy KTHCnet.exe trong thư mục đã chọn.", "KTHC UPDATE", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-        try { Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = Path.GetDirectoryName(exe)! }); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Không mở được KTHC", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        if (!File.Exists(exe))
+            throw new FileNotFoundException("Không tìm thấy KTHCnet.exe trong thư mục cài đặt.", exe);
+        return Process.Start(new ProcessStartInfo(exe)
+        {
+            WorkingDirectory = Path.GetDirectoryName(exe)!
+        }) ?? throw new InvalidOperationException("Windows không khởi chạy được KTHCnet.exe.");
     }
 
     private void SetProgress(int value, string status, string detail, int step)
@@ -1605,7 +1607,9 @@ public sealed class MainForm : Form
             }
             if (string.IsNullOrWhiteSpace(manifest.Version) || string.IsNullOrWhiteSpace(manifest.PackageUrl) || string.IsNullOrWhiteSpace(manifest.Sha256) || manifest.Sha256.Length != 64 || !manifest.Sha256.All(Uri.IsHexDigit))
                 throw new Exception("Thông tin phiên bản thiếu URL gói hoặc mã SHA-256 hợp lệ.");
-            versionValue.Text = "Phiên bản mới: " + manifest.Version;
+            versionValue.Text = rollbackManifest is null
+                ? "Phiên bản mới: " + manifest.Version
+                : "Phiên bản khôi phục: " + manifest.Version;
 
             temp = Path.Combine(Path.GetTempPath(), "KTHCUpdate_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temp);
             var package = Path.Combine(temp, "PhanMemKTHC_24.2.zip");
@@ -1702,17 +1706,24 @@ public sealed class MainForm : Form
             if (!File.Exists(mainExe) || new FileInfo(mainExe).Length == 0)
                 throw new IOException("Không tìm thấy KTHCnet.exe hợp lệ sau khi cập nhật. Cần khôi phục từ bản sao lưu.");
 
-            // Bản sao lưu chỉ dùng tạm trong quá trình cập nhật/khôi phục lỗi.
-            // Khi toàn bộ tệp đã cập nhật thành công, tự động xóa bản sao lưu tạm.
-            string backupCleanupNote = "Bản sao lưu tạm đã được tự động xóa.";
+            // Kiểm tra khởi chạy thực tế trước khi xóa bản sao lưu giao dịch.
+            // Nếu Windows không mở được KTHC, nhánh catch bên dưới sẽ phục hồi tệp cũ.
+            SetProgress(96, "Đang kiểm tra khởi chạy KTHC…", "Kiểm tra KTHCnet.exe sau khi thay thế. Nếu khởi chạy thất bại, chương trình sẽ tự phục hồi.", 3);
+            using (var launched = OpenKthc())
+            {
+                await Task.Delay(1800);
+                if (launched.HasExited)
+                    throw new InvalidOperationException("KTHCnet.exe đã thoát ngay sau khi khởi chạy. Đã kích hoạt quy trình phục hồi phiên bản trước.");
+            }
+
+            // Chỉ giữ bản sao lưu trong giao dịch hiện tại; không lưu bản sao dài hạn sau khi cập nhật thành công.
+            string backupCleanupNote = "Bản sao lưu giao dịch đã được dọn sau khi kiểm tra khởi chạy thành công.";
             if (!string.IsNullOrWhiteSpace(backup) && Directory.Exists(backup))
             {
                 try { Directory.Delete(backup, true); backup = null; }
                 catch (Exception cleanupEx) { backupCleanupNote = "Không xóa được bản sao lưu tạm: " + cleanupEx.Message + "\nVị trí: " + backup; }
             }
-            SetProgress(100, "Cập nhật hoàn tất!", $"Đã cập nhật phiên bản {manifest.Version}; {files.Count} tệp. {backupCleanupNote} Đang tự động mở phần mềm KTHC…", 3);
-            // Tự động mở KTHC sau khi cập nhật và xác nhận tệp thực thi hợp lệ.
-            OpenKthc();
+            SetProgress(100, "Cập nhật hoàn tất!", $"Đã cập nhật/khôi phục phiên bản {manifest.Version}; {files.Count} tệp. {backupCleanupNote}", 3);
         }
         catch (Exception ex)
         {
