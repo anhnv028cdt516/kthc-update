@@ -117,7 +117,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         bool scalingLayout = true;
-        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11 - Vs1.01";
+        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11 - Vs1.02";
         FormClosed += (_, _) => installerAuthenticated = false;
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         StartPosition = FormStartPosition.CenterScreen;
