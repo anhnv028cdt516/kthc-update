@@ -50,7 +50,7 @@ public sealed class MainForm : Form
             DefaultRequestVersion = HttpVersion.Version20,
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("KTHCUpdateAgent/Vs1.01");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("KTHCUpdateAgent/Vs1.02.1");
         return client;
     }
     private string installPath = "";
@@ -117,7 +117,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         bool scalingLayout = true;
-        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11 - Vs1.02";
+        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11 - Vs1.02.1";
         FormClosed += (_, _) => installerAuthenticated = false;
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         StartPosition = FormStartPosition.CenterScreen;
@@ -1600,7 +1600,20 @@ public sealed class MainForm : Form
             }
             else
             {
-                using var response = await http.GetAsync(ManifestUrl);
+                // Luôn yêu cầu manifest mới nhất, tránh CDN/proxy trả về update.json đã lưu cache.
+                var manifestUri = new UriBuilder(ManifestUrl)
+                {
+                    Query = "nocache=" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString()
+                }.Uri;
+                using var manifestRequest = new HttpRequestMessage(HttpMethod.Get, manifestUri);
+                manifestRequest.Headers.CacheControl = new CacheControlHeaderValue
+                {
+                    NoCache = true,
+                    NoStore = true,
+                    MustRevalidate = true
+                };
+                manifestRequest.Headers.Pragma.ParseAdd("no-cache");
+                using var response = await http.SendAsync(manifestRequest, HttpCompletionOption.ResponseHeadersRead);
                 response.EnsureSuccessStatusCode();
                 manifest = await response.Content.ReadFromJsonAsync<UpdateManifest>()
                     ?? throw new Exception("Thông tin phiên bản không hợp lệ.");
