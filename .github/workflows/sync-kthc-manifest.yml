@@ -87,4 +87,4 @@ jobs:
             exit 0
           }
           git commit -m "chore(update): sync manifest after release publication"
-          git push
+          git push origin HEAD:main
