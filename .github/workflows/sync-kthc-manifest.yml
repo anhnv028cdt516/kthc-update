@@ -1,10 +1,12 @@
-name: Sync KTHC update manifest from GitHub Release
+name: Auto-sync KTHC update manifest
 
 on:
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       version:
-        description: "Phiên bản KTHC đã tải ZIP lên Release (ví dụ 24.2 hoặc 24.3)"
+        description: "Phiên bản cần đồng bộ thủ công, ví dụ 24.2.001"
         required: true
         type: string
 
@@ -18,29 +20,39 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download exact release asset and calculate SHA-256
+      - name: Download release ZIP and calculate SHA-256
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          MANUAL_VERSION: ${{ inputs.version }}
         run: |
-          $version = $env:RELEASE_VERSION.Trim()
-          if ($version -notmatch '^\d+\.\d+(\.\d+)?$') {
-            throw "Phiên bản không hợp lệ: $version"
+          if (![string]::IsNullOrWhiteSpace($env:RELEASE_TAG)) {
+            $tag = $env:RELEASE_TAG.Trim()
+          }
+          else {
+            $manual = $env:MANUAL_VERSION.Trim()
+            $tag = if ($manual.StartsWith("v")) { $manual } else { "v$manual" }
           }
 
-          $tag = "v$version"
+          if ($tag -notmatch '^v(\\d+\\.\\d+(\\.\\d+)?)$') {
+            throw "Tag không hợp lệ: $tag. Dùng dạng v24.2 hoặc v24.2.001."
+          }
+
+          $version = $Matches[1]
           $assetName = "PhanMemKTHC_$version.zip"
           $downloadDir = Join-Path $PWD ".release-check"
           New-Item -ItemType Directory -Force $downloadDir | Out-Null
 
           gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern $assetName --dir $downloadDir
           if ($LASTEXITCODE -ne 0) {
-            throw "Không tải được asset $assetName từ Release $tag."
+            throw "Không tải được $assetName từ Release $tag. Kiểm tra tên asset và chờ upload hoàn tất."
           }
 
           $assetPath = Join-Path $downloadDir $assetName
-          if (!(Test-Path $assetPath)) { throw "Không tìm thấy asset sau khi tải: $assetName" }
+          if (!(Test-Path -LiteralPath $assetPath)) {
+            throw "Không tìm thấy asset: $assetName"
+          }
 
           $hash = (Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash.ToLowerInvariant()
           $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$assetName"
@@ -57,10 +69,11 @@ jobs:
             [System.Text.UTF8Encoding]::new($false)
           )
 
-          "KTHC $version" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "Version: $version" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "Release tag: $tag" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "Asset: $assetName" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "SHA-256: $hash" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-          "URL: $url" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "Download URL: $url" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       - name: Commit updated manifest
         shell: pwsh
@@ -73,5 +86,5 @@ jobs:
             Write-Host "Manifest không thay đổi; không cần commit."
             exit 0
           }
-          git commit -m "chore(update): sync SHA-256 manifest for KTHC ${{ inputs.version }}"
+          git commit -m "chore(update): sync manifest for $tag"
           git push
