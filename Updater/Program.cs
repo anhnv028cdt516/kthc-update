@@ -64,6 +64,7 @@ public sealed class MainForm : Form
     private readonly Button updateButton = new();
     private readonly Button selfUpdateButton = new();
     private bool busy;
+    private UpdateManifest? selectedRollbackManifest;
     private bool installerAuthenticated;
     private readonly Dictionary<string, Label> downloadStatusLabels = new(StringComparer.OrdinalIgnoreCase);
 
@@ -363,7 +364,7 @@ public sealed class MainForm : Form
         var supportPanel = new Panel
         {
             Location = new Point(18, 66),
-            Size = new Size(740, 700),
+            Size = new Size(740, 810),
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
             BackColor = Color.FromArgb(244, 247, 251),
             Visible = false
@@ -439,6 +440,42 @@ public sealed class MainForm : Form
         smartCard.Controls.AddRange([smartIcon, smartSeparator, sacTitle, sacStatus, sacPath, sacButton]);
         supportPanel.Controls.Add(smartCard);
 
+        // Quản lý lịch sử phát hành và khôi phục tối đa 5 phiên bản gần nhất.
+        var rollbackCard = MakeCard(8, 690, 724, 100);
+        rollbackCard.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        var rollbackTitle = new Label
+        {
+            Text = "LỊCH SỬ PHIÊN BẢN VÀ KHÔI PHỤC",
+            Font = new Font("Segoe UI", 13, FontStyle.Bold),
+            ForeColor = Color.FromArgb(19, 35, 78),
+            Location = new Point(18, 14),
+            Size = new Size(430, 28),
+            AutoEllipsis = true
+        };
+        var rollbackDescription = new Label
+        {
+            Text = "Xem 5 bản phát hành gần nhất và chọn phiên bản ổn định để quay lại.",
+            Font = new Font("Segoe UI", 9.5F),
+            ForeColor = Color.FromArgb(70, 86, 105),
+            Location = new Point(19, 47),
+            Size = new Size(440, 34),
+            AutoEllipsis = true
+        };
+        var rollbackButton = new Button
+        {
+            Text = "↶  KHÔI PHỤC",
+            Location = new Point(520, 24),
+            Size = new Size(180, 52),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right
+        };
+        StyleButton(rollbackButton, false);
+        rollbackButton.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+        rollbackButton.BackColor = Color.FromArgb(232, 242, 255);
+        rollbackButton.ForeColor = Color.FromArgb(19, 61, 105);
+        rollbackButton.Click += async (_, _) => await ShowRollbackDialogAsync();
+        rollbackCard.Controls.AddRange([rollbackTitle, rollbackDescription, rollbackButton]);
+        supportPanel.Controls.Add(rollbackCard);
+
         var backToUpdateButton = new Button
         {
             Text = "←  CẬP NHẬT PHẦN MỀM KTHC",
@@ -475,7 +512,7 @@ public sealed class MainForm : Form
             installerPanel.Width = mainUpdatePanel.Width;
             installerPanel.Height = U(375);
             supportPanel.Width = mainUpdatePanel.Width;
-            supportPanel.Height = U(700);
+            supportPanel.Height = U(810);
 
             mainUpdatePanel.Visible = !anySectionOpen;
             backToUpdateButton.Visible = anySectionOpen;
@@ -1390,9 +1427,157 @@ public sealed class MainForm : Form
         // Các bước kỹ thuật vẫn chạy ở nền; giao diện chỉ hiển thị vòng tròn 0–100%.
     }
 
+    private async Task ShowRollbackDialogAsync()
+    {
+        if (busy) return;
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                "https://api.github.com/repos/anhnv028cdt516/kthc-update/releases?per_page=100");
+            request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            var releases = await response.Content.ReadFromJsonAsync<List<GitHubRelease>>() ?? [];
+
+            var candidates = releases
+                .Select(release =>
+                {
+                    string tag = release.TagName ?? "";
+                    string rawVersion = tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? tag[1..] : "";
+                    if (!Version.TryParse(rawVersion, out var parsedVersion)) return null;
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(rawVersion, @"^\d+\.\d+(\.\d+)?$")) return null;
+
+                    string assetName = "PhanMemKTHC_" + rawVersion + ".zip";
+                    var asset = release.Assets.FirstOrDefault(a =>
+                        a.Name.Equals(assetName, StringComparison.OrdinalIgnoreCase));
+                    if (asset is null || string.IsNullOrWhiteSpace(asset.BrowserDownloadUrl)) return null;
+                    string digest = asset.Digest ?? "";
+                    if (!digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) return null;
+                    string sha256 = digest.Substring(7);
+                    if (sha256.Length != 64 || !sha256.All(Uri.IsHexDigit)) return null;
+
+                    return new RollbackReleaseItem
+                    {
+                        Version = rawVersion,
+                        ParsedVersion = parsedVersion,
+                        ReleaseName = string.IsNullOrWhiteSpace(release.Name) ? tag : release.Name,
+                        PackageUrl = asset.BrowserDownloadUrl,
+                        Sha256 = sha256,
+                        Size = asset.Size
+                    };
+                })
+                .Where(x => x is not null)
+                .Cast<RollbackReleaseItem>()
+                .OrderByDescending(x => x.ParsedVersion)
+                .Take(5)
+                .ToList();
+
+            if (candidates.Count == 0)
+                throw new InvalidOperationException("Chưa tìm thấy gói ZIP phiên bản nào có đủ URL và SHA-256 hợp lệ trên GitHub Releases.");
+
+            using var dialog = new Form
+            {
+                Text = "KTHC UPDATE - Lịch sử và khôi phục phiên bản",
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ShowInTaskbar = false,
+                ClientSize = new Size(620, 390),
+                BackColor = Color.FromArgb(244, 247, 251),
+                Font = new Font("Segoe UI", 9.5F)
+            };
+            var heading = new Label
+            {
+                Text = "CHỌN PHIÊN BẢN MUỐN KHÔI PHỤC",
+                Font = new Font("Segoe UI", 14, FontStyle.Bold),
+                ForeColor = Color.FromArgb(19, 35, 78),
+                Location = new Point(22, 18),
+                Size = new Size(570, 30)
+            };
+            var description = new Label
+            {
+                Text = "Danh sách tối đa 5 bản phát hành gần nhất. Chỉ các gói có SHA-256 hợp lệ mới được hiển thị.",
+                ForeColor = Color.FromArgb(80, 95, 115),
+                Location = new Point(24, 54),
+                Size = new Size(570, 42)
+            };
+            var list = new ListBox
+            {
+                Location = new Point(22, 104),
+                Size = new Size(576, 205),
+                Font = new Font("Segoe UI", 10),
+                IntegralHeight = false
+            };
+            foreach (var item in candidates) list.Items.Add(item);
+            if (list.Items.Count > 0) list.SelectedIndex = 0;
+
+            var cancel = new Button
+            {
+                Text = "ĐÓNG",
+                DialogResult = DialogResult.Cancel,
+                Location = new Point(354, 330),
+                Size = new Size(110, 40)
+            };
+            var restore = new Button
+            {
+                Text = "KHÔI PHỤC BẢN CHỌN",
+                Location = new Point(474, 330),
+                Size = new Size(124, 40),
+                Enabled = list.Items.Count > 0
+            };
+            StyleButton(cancel, false);
+            StyleButton(restore, true);
+            restore.Click += (_, _) =>
+            {
+                if (list.SelectedItem is not RollbackReleaseItem selected) return;
+                selectedRollbackManifest = new UpdateManifest
+                {
+                    Version = selected.Version,
+                    PackageUrl = selected.PackageUrl,
+                    Sha256 = selected.Sha256
+                };
+                dialog.DialogResult = DialogResult.OK;
+                dialog.Close();
+            };
+            dialog.Controls.AddRange([heading, description, list, cancel, restore]);
+            dialog.CancelButton = cancel;
+            dialog.AcceptButton = restore;
+
+            if (dialog.ShowDialog(this) != DialogResult.OK || selectedRollbackManifest is null)
+                return;
+
+            var chosen = candidates.First(x => x.Version == selectedRollbackManifest.Version);
+            var answer = MessageBox.Show(
+                $"Bạn đang chọn khôi phục KTHC về phiên bản {chosen.Version}.\n\n" +
+                "Chương trình sẽ tải lại gói ZIP, xác minh SHA-256, sau đó thay thế các tệp chương trình. " +
+                "Cơ sở dữ liệu MDB được giữ nguyên. Không tạo bản sao lưu dài hạn; chỉ dùng bản sao lưu tạm để tự phục hồi nếu quá trình thay thế gặp lỗi.\n\n" +
+                "Hãy đóng KTHC và lưu công việc trước khi tiếp tục.",
+                "Xác nhận khôi phục phiên bản",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+            if (answer != DialogResult.Yes)
+            {
+                selectedRollbackManifest = null;
+                return;
+            }
+
+            await RunUpdate();
+        }
+        catch (Exception ex)
+        {
+            selectedRollbackManifest = null;
+            MessageBox.Show("Không tải được lịch sử phiên bản: " + ex.Message,
+                "KTHC UPDATE - Khôi phục", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
     private async Task RunUpdate()
     {
         if (busy) return;
+        var rollbackManifest = selectedRollbackManifest;
+        selectedRollbackManifest = null;
         busy = true; updateButton.Enabled = false;
         string? temp = null; string? backup = null;
         var replaced = new List<string>(); var created = new List<string>();
@@ -1405,8 +1590,19 @@ public sealed class MainForm : Form
             // Nhắc lưu công việc ngay trên cửa sổ chính, không chặn quy trình bằng hộp thoại.
             progress.Value = 0;
             SetProgress(1, "Đang kiểm tra phiên bản…", "Đang kết nối máy chủ cập nhật. Vui lòng lưu công việc trước khi cập nhật.", 0);
-            using var response = await http.GetAsync(ManifestUrl); response.EnsureSuccessStatusCode();
-            var manifest = await response.Content.ReadFromJsonAsync<UpdateManifest>() ?? throw new Exception("Thông tin phiên bản không hợp lệ.");
+            UpdateManifest manifest;
+            if (rollbackManifest is not null)
+            {
+                manifest = rollbackManifest;
+                versionValue.Text = "Phiên bản khôi phục: " + manifest.Version;
+            }
+            else
+            {
+                using var response = await http.GetAsync(ManifestUrl);
+                response.EnsureSuccessStatusCode();
+                manifest = await response.Content.ReadFromJsonAsync<UpdateManifest>()
+                    ?? throw new Exception("Thông tin phiên bản không hợp lệ.");
+            }
             if (string.IsNullOrWhiteSpace(manifest.Version) || string.IsNullOrWhiteSpace(manifest.PackageUrl) || string.IsNullOrWhiteSpace(manifest.Sha256) || manifest.Sha256.Length != 64 || !manifest.Sha256.All(Uri.IsHexDigit))
                 throw new Exception("Thông tin phiên bản thiếu URL gói hoặc mã SHA-256 hợp lệ.");
             versionValue.Text = "Phiên bản mới: " + manifest.Version;
@@ -1829,6 +2025,19 @@ public sealed class GitHubAsset
     [JsonPropertyName("browser_download_url")] public string BrowserDownloadUrl { get; set; } = "";
     [JsonPropertyName("digest")] public string Digest { get; set; } = "";
     [JsonPropertyName("size")] public long Size { get; set; }
+}
+
+public sealed class RollbackReleaseItem
+{
+    public string Version { get; set; } = "";
+    public Version ParsedVersion { get; set; } = new(0, 0);
+    public string ReleaseName { get; set; } = "";
+    public string PackageUrl { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public long Size { get; set; }
+
+    public override string ToString()
+        => $"v{Version}  |  {ReleaseName}  |  {Size / 1_000_000d:0.#} MB";
 }
 
 
