@@ -50,7 +50,7 @@ public sealed class MainForm : Form
             DefaultRequestVersion = HttpVersion.Version20,
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("KTHCUpdateAgent/Vs1.02.1");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("KTHCUpdateAgent/Vs1.02.2");
         return client;
     }
     private string installPath = "";
@@ -117,7 +117,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         bool scalingLayout = true;
-        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11 - Vs1.02.1";
+        Text = "KTHC UPDATE - VĂN PHÒNG HÀ NỘI 11 - Vs1.02.2";
         FormClosed += (_, _) => installerAuthenticated = false;
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         StartPosition = FormStartPosition.CenterScreen;
