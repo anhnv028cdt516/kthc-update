@@ -35,7 +35,7 @@ jobs:
             $tag = if ($manual.StartsWith("v")) { $manual } else { "v$manual" }
           }
 
-          if ($tag -notmatch '^v(\\d+\\.\\d+(\\.\\d+)?)$') {
+          if ($tag -notmatch '^v(\d+\.\d+(\.\d+)?)$') {
             throw "Tag không hợp lệ: $tag. Dùng dạng v24.2 hoặc v24.2.001."
           }
 
